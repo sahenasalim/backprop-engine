@@ -105,3 +105,18 @@ def test_pow_negative():
     assert b.data == 0.5
     b.backward()
     assert a.grad == pytest.approx(-0.25)   # -1 · 2⁻² = -1/4
+
+def test_div():
+    a = Value(6.0); b = Value(2.0)
+    c = a / b
+    assert c.data == 3.0
+    c.backward()
+    assert a.grad == pytest.approx(0.5)     # 1/b
+    assert b.grad == pytest.approx(-1.5)    # -a/b²
+
+def test_rtruediv():
+    a = Value(4.0)
+    b = 2 / a
+    assert b.data == 0.5
+    b.backward()
+    assert a.grad == pytest.approx(-0.125)  # -2/a²

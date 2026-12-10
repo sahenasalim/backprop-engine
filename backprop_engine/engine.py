@@ -71,4 +71,9 @@ class Value:
             self.grad += (other * self.data ** (other - 1)) * out.grad
         out._backward = _backward
         return out
-    
+
+    def __truediv__(self, other):
+        return self * other ** -1
+
+    def __rtruediv__(self, other):
+        return other * self ** -1
