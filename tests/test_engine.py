@@ -70,3 +70,24 @@ def test_rmul():
     assert b.data == 6.0
     b.backward()
     assert a.grad == 3.0
+
+def test_rsub():
+    a = Value(2.0)
+    b = 3 - a
+    assert b.data == 1.0
+    b.backward()
+    assert a.grad == -1.0
+
+def test_sub_values():
+    assert (Value(2.0) - Value(5.0)).data == pytest.approx(-3.0)
+
+def test_sub_value_and_number():
+    assert (Value(6) - 2).data == 4
+
+def test_sub_backward():
+    a = Value(5.0); b = Value(3.0)
+    c = a - b
+    assert c.data == 2.0
+    c.backward()
+    assert a.grad == 1.0
+    assert b.grad == -1.0

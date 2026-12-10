@@ -53,3 +53,12 @@ class Value:
 
     def __rmul__(self, other):
         return self * other
+
+    def __neg__(self):
+        return self * -1
+
+    def __sub__(self, other):
+        return self + (-other)
+
+    def __rsub__(self, other):
+        return other + (-self)
