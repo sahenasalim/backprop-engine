@@ -2,6 +2,7 @@ import pytest
 import math
 import torch
 from backprop_engine.engine import Value
+from backprop_engine.nn import Neuron
 
 def test_add_values():
     assert (Value(2.0) + Value(5.0)).data == pytest.approx(7.0)
@@ -182,3 +183,11 @@ def test_against_pytorch():
     assert out.data == pytest.approx(outt.item())
     assert a.grad == pytest.approx(at.grad.item())
     assert b.grad == pytest.approx(bt.grad.item())
+
+def test_neuron():
+    n = Neuron(3)
+    out = n([1.0, 2.0, -1.0])
+    assert -1 < out.data < 1                    # tanh range
+    assert len(n.parameters()) == 4
+    out.backward()
+    assert all(p.grad != 0 for p in n.parameters())
