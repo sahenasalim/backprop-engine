@@ -206,3 +206,9 @@ def test_mlp():
     assert len(model.parameters()) == 41
     out.backward()
     assert any(p.grad != 0 for p in model.parameters())
+
+def test_zero_grad():
+    model = MLP(3, [4, 1])
+    model([1.0, 2.0, 3.0]).backward()
+    model.zero_grad()
+    assert all(p.grad == 0.0 for p in model.parameters())
