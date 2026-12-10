@@ -1,5 +1,6 @@
 import pytest
 import math
+import torch
 from backprop_engine.engine import Value
 
 def test_add_values():
@@ -156,3 +157,28 @@ def test_relu_negative():
     assert b.data == 0.0
     b.backward()
     assert a.grad == 0.0
+
+def build(a, b):
+    """Same expression for both."""
+    c = a * b + b ** 3
+    d = (c - a / b).tanh() + 2 - 1 / a
+    e = (a * 0.5).exp() * d + (b - 3).relu() + (-a).relu()
+    return e ** 2 / 4 + 3 * e
+
+
+def test_against_pytorch():
+    # engine
+    a = Value(-1.0)
+    b = Value(0.5)
+    out = build(a, b)
+    out.backward()
+
+    # PyTorch
+    at = torch.tensor(-1.0, dtype=torch.double, requires_grad=True)
+    bt = torch.tensor(0.5, dtype=torch.double, requires_grad=True)
+    outt = build(at, bt)
+    outt.backward()
+
+    assert out.data == pytest.approx(outt.item())
+    assert a.grad == pytest.approx(at.grad.item())
+    assert b.grad == pytest.approx(bt.grad.item())
