@@ -40,3 +40,19 @@ def test_manual_backward():
     assert c.grad == 1.0
     assert a.grad == -3.0
     assert b.grad == 2.0
+
+def test_backward_auto():
+    a = Value(2.0); b = Value(-3.0); c = Value(10.0)
+    L = a * b + c
+    L.backward()
+    assert L.grad == 1.0
+    assert a.grad == -3.0
+    assert b.grad == 2.0
+    assert c.grad == 1.0
+
+def test_backward_reused_node():
+    a = Value(3.0)
+    b = a * a + a        # b = a² + a, so db/da = 2a + 1 = 7
+    b.grad               # (just to show it starts at 0.0)
+    b.backward()
+    assert a.grad == 7.0
