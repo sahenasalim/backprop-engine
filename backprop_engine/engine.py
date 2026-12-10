@@ -1,3 +1,5 @@
+import math 
+
 class Value:
 
     def __init__(self, data, _children=(), _op=""):
@@ -77,3 +79,21 @@ class Value:
 
     def __rtruediv__(self, other):
         return other * self ** -1
+
+    def tanh(self):
+        t = math.tanh(self.data)
+        out = Value(t, (self, ), "tanh")
+
+        def _backward():
+            self.grad += (1 - t ** 2) * out.grad
+        out._backward = _backward
+        return out
+
+    def exp(self):
+        x = math.exp(self.data)
+        out = Value(x, (self, ), "exp")
+
+        def _backward():
+            self.grad += out.data * out.grad    # d/dx eˣ = eˣ
+        out._backward = _backward
+        return out

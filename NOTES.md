@@ -97,3 +97,17 @@ Autograd bugs are usually silent: the code runs and the numbers are wrong. So ea
 - reused nodes (to catch `=` vs `+=`)
 - Values mixed with plain numbers
 - decimal results compared with `pytest.approx`, since `0.1 + 0.2 != 0.3` in floating point
+
+## 8. Correct formula, unsafe numbers
+
+My first `tanh` used the textbook formula:
+
+    t = (math.exp(2 * x) - 1) / (math.exp(2 * x) + 1)
+
+It's mathematically correct, but `math.exp(800)` overflows, so `Value(400).tanh()`
+crashed with `OverflowError`, even though tanh(400) is simply 1.0. `math.tanh`
+handles large inputs safely. Large pre-activations do happen during training, so
+this would have crashed real runs, not just edge cases.
+
+Lesson: a formula can be mathematically correct and still be numerically unsafe.
+Prefer library functions built for numerical stability, and test extreme inputs.

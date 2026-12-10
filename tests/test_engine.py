@@ -1,4 +1,5 @@
 import pytest
+import math
 from backprop_engine.engine import Value
 
 def test_add_values():
@@ -120,3 +121,24 @@ def test_rtruediv():
     assert b.data == 0.5
     b.backward()
     assert a.grad == pytest.approx(-0.125)  # -2/a²
+
+def test_tanh():
+    a = Value(0.5)
+    b = a.tanh()
+    assert b.data == pytest.approx(math.tanh(0.5))
+    b.backward()
+    assert a.grad == pytest.approx(1 - math.tanh(0.5) ** 2)
+
+def test_exp():
+    a = Value(2.0)
+    b = a.exp()
+    assert b.data == pytest.approx(math.exp(2.0))
+    b.backward()
+    assert a.grad == pytest.approx(math.exp(2.0))
+
+def test_tanh_large_input():
+    a = Value(400.0)
+    b = a.tanh()                 
+    assert b.data == pytest.approx(1.0)
+    b.backward()
+    assert a.grad == pytest.approx(0.0)   
