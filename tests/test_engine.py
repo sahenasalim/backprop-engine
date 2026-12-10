@@ -142,3 +142,17 @@ def test_tanh_large_input():
     assert b.data == pytest.approx(1.0)
     b.backward()
     assert a.grad == pytest.approx(0.0)   
+
+def test_relu_positive():
+    a = Value(3.0)
+    b = a.relu()
+    assert b.data == 3.0
+    b.backward()
+    assert a.grad == 1.0
+
+def test_relu_negative():
+    a = Value(-2.0)
+    b = a.relu()
+    assert b.data == 0.0
+    b.backward()
+    assert a.grad == 0.0
