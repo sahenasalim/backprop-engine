@@ -13,3 +13,16 @@ def test_add_tracks_graph():
     c = a + b
     assert c._previous == {a, b}
     assert c._op == "+"
+
+def test_mul_values():
+    assert (Value(0.2) * Value(0.5)).data == pytest.approx(0.1)
+
+def test_mul_value_and_number():
+    assert (Value(4) * 6).data == 24
+
+def test_add_tracks_graph():
+    a = Value(2.0)
+    b = Value(3.0)
+    c = a * b
+    assert c._previous == {a, b}
+    assert c._op == "*"
