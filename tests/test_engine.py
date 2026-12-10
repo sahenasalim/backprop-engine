@@ -26,3 +26,17 @@ def test_mul_tracks_graph():
     c = a * b
     assert c._previous == {a, b}
     assert c._op == "*"
+
+def test_manual_backward():
+    a = Value(2.0); b = Value(-3.0); c = Value(10.0)
+    e = a * b
+    L = e + c
+
+    L.grad = 1.0
+    L._backward()
+    e._backward()
+
+    assert e.grad == 1.0
+    assert c.grad == 1.0
+    assert a.grad == -3.0
+    assert b.grad == 2.0
