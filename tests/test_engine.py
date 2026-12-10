@@ -91,3 +91,17 @@ def test_sub_backward():
     c.backward()
     assert a.grad == 1.0
     assert b.grad == -1.0
+
+def test_pow():
+    a = Value(3.0)
+    b = a ** 2
+    assert b.data == 9.0
+    b.backward()
+    assert a.grad == 6.0          # 2 · 3¹
+
+def test_pow_negative():
+    a = Value(2.0)
+    b = a ** -1                   # 1/a
+    assert b.data == 0.5
+    b.backward()
+    assert a.grad == pytest.approx(-0.25)   # -1 · 2⁻² = -1/4

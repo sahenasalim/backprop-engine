@@ -62,3 +62,13 @@ class Value:
 
     def __rsub__(self, other):
         return other + (-self)
+
+    def __pow__(self, other):
+        assert isinstance(other, (int, float)), "only supoorting int or float for now"
+        out = Value(self.data ** other, (self,), f"**{other}")
+
+        def _backward():
+            self.grad += (other * self.data ** (other - 1)) * out.grad
+        out._backward = _backward
+        return out
+    
