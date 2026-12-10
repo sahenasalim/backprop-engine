@@ -47,3 +47,9 @@ class Value:
         self.grad = 1.0
         for v in reversed(topo):
             v._backward()
+
+    def __radd__(self, other):
+        return self + other
+
+    def __rmul__(self, other):
+        return self * other

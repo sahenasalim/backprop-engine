@@ -56,3 +56,17 @@ def test_backward_reused_node():
     b.grad               # (just to show it starts at 0.0)
     b.backward()
     assert a.grad == 7.0
+
+def test_radd():
+    a = Value(2.0)
+    b = 3 + a
+    assert b.data == 5.0
+    b.backward()
+    assert a.grad == 1.0
+
+def test_rmul():
+    a = Value(2.0)
+    b = 3 * a
+    assert b.data == 6.0
+    b.backward()
+    assert a.grad == 3.0
