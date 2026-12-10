@@ -2,7 +2,7 @@ import pytest
 import math
 import torch
 from backprop_engine.engine import Value
-from backprop_engine.nn import Neuron
+from backprop_engine.nn import Neuron, Layer
 
 def test_add_values():
     assert (Value(2.0) + Value(5.0)).data == pytest.approx(7.0)
@@ -191,3 +191,10 @@ def test_neuron():
     assert len(n.parameters()) == 4
     out.backward()
     assert all(p.grad != 0 for p in n.parameters())
+
+def test_layer():
+    layer = Layer(3, 4)
+    outs = layer([1.0, 2.0, -1.0])
+    assert len(outs) == 4                           # one output per neuron
+    assert all(-1 < o.data < 1 for o in outs)       # each is a tanh output
+    assert len(layer.parameters()) == 4 * (3 + 1)   # 16 parameters
