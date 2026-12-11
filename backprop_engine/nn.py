@@ -10,21 +10,21 @@ class Module:
         return []
 
 class Neuron(Module):
-    def __init__(self, ninputs):
+    def __init__(self, ninputs, nonlin= True):
         self.w = [Value(random.uniform(-1,1)) for _ in range(ninputs)]
         self.b = Value(random.uniform(-1,1))
+        self.nonlin = nonlin
 
     def __call__(self, x):
         act = sum((wi*xi for wi,xi in zip(self.w, x)), self.b)
-        out = act.tanh()
-        return out
+        return act.relu() if self.nonlin else act
 
     def parameters(self):
         return self.w + [self.b]
 
 class Layer(Module):
-    def __init__(self, nin, nout):
-        self.neurons = [Neuron(nin) for _ in range(nout)]
+    def __init__(self, nin, nout, nonlin=True):
+        self.neurons = [Neuron(nin, nonlin) for _ in range(nout)]
 
     def __call__(self, x):
         outs = [n(x) for n in self.neurons]
@@ -36,7 +36,7 @@ class Layer(Module):
 class MLP(Module):
     def __init__(self, nin, nouts):
         sizes = [nin] + nouts                       # [3, 4, 4, 1]
-        self.layers = [Layer(sizes[i], sizes[i + 1]) for i in range(len(nouts))]
+        self.layers = [Layer(sizes[i], sizes[i + 1], nonlin=(i!=len(nouts)-1)) for i in range(len(nouts))]
 
     def __call__(self, x):
         for layer in self.layers:
