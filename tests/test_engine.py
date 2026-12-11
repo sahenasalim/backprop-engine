@@ -185,24 +185,28 @@ def test_against_pytorch():
     assert b.grad == pytest.approx(bt.grad.item())
 
 def test_neuron():
-    n = Neuron(3)
+    n = Neuron(3, nonlin=False)          
     out = n([1.0, 2.0, -1.0])
-    assert -1 < out.data < 1                    # tanh range
     assert len(n.parameters()) == 4
     out.backward()
     assert all(p.grad != 0 for p in n.parameters())
+
+def test_neuron_relu():
+    n = Neuron(3)                        # relu by default
+    out = n([1.0, 2.0, -1.0])
+    assert out.data >= 0                 
 
 def test_layer():
     layer = Layer(3, 4)
     outs = layer([1.0, 2.0, -1.0])
     assert len(outs) == 4                           # one output per neuron
-    assert all(-1 < o.data < 1 for o in outs)       # each is a tanh output
+    assert all(o.data >= 0 for o in outs)           # relu outputs
     assert len(layer.parameters()) == 4 * (3 + 1)   # 16 parameters
 
 def test_mlp():
     model = MLP(3, [4, 4, 1])
     out = model([2.0, 3.0, -1.0])
-    assert -1 < out.data < 1                 # single Value, tanh output
+    assert isinstance(out, Value)                   
     assert len(model.parameters()) == 41
     out.backward()
     assert any(p.grad != 0 for p in model.parameters())
