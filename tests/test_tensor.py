@@ -118,3 +118,17 @@ def test_tensor_ops_against_pytorch():
     assert np.allclose(out.data, outt.item())
     assert np.allclose(a.grad, at.grad.numpy())
     assert np.allclose(b.grad, bt.grad.numpy())
+
+def test_exp_log():
+    a_np = np.random.rand(3, 4) + 0.5      # positive, so log is safe
+
+    a = Tensor(a_np)
+    out = (a.exp() * 0.1 + a.log()).sum()
+    out.backward()
+
+    at = torch.tensor(a_np, requires_grad=True)
+    outt = (at.exp() * 0.1 + at.log()).sum()
+    outt.backward()
+
+    assert np.allclose(out.data, outt.item())
+    assert np.allclose(a.grad, at.grad.numpy())
