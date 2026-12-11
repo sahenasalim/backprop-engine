@@ -94,3 +94,33 @@ class Tensor:
     def mean(self, axis=None, keepdims=False):
         n = self.data.size if axis is None else self.shape[axis]
         return self.sum(axis=axis, keepdims=keepdims) * (1.0 / n)
+
+    def __radd__(self, other):          
+        return self + other
+
+    def __rmul__(self, other):          
+        return self * other
+
+    def __neg__(self):                
+        return self * -1
+
+    def __sub__(self, other):           
+        return self + (-other)
+
+    def __rsub__(self, other):          
+        return other + (-self)
+
+    def __truediv__(self, other):       
+        return self * other ** -1
+
+    def __rtruediv__(self, other):      
+        return other * self ** -1
+    
+    def __pow__(self, other):
+        assert isinstance(other, (int, float)), "only int/float powers supported"
+        out = Tensor(self.data ** other, (self,), f"**{other}")
+
+        def _backward():
+            self.grad += other * self.data ** (other - 1) * out.grad
+        out._backward = _backward
+        return out

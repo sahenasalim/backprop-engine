@@ -96,3 +96,25 @@ def test_sum_mean(axis, keepdims):
 
     assert np.allclose(out.data, outt.item())
     assert np.allclose(a.grad, at.grad.numpy())
+
+def test_tensor_ops_against_pytorch():
+    a_np = np.random.rand(3, 4) + 0.5     # positive, so ** -1 is safe
+    b_np = np.random.rand(4) + 0.5        # broadcast like a bias
+
+    def build(a, b):
+        c = (2 - a) * b / 3 + 1 / a
+        d = (-c + a ** 2 - b).relu()
+        return (d * 3 + c).mean()
+
+    a, b = Tensor(a_np), Tensor(b_np)
+    out = build(a, b)
+    out.backward()
+
+    at = torch.tensor(a_np, requires_grad=True)
+    bt = torch.tensor(b_np, requires_grad=True)
+    outt = build(at, bt)
+    outt.backward()
+
+    assert np.allclose(out.data, outt.item())
+    assert np.allclose(a.grad, at.grad.numpy())
+    assert np.allclose(b.grad, bt.grad.numpy())
