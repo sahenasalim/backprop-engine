@@ -79,3 +79,18 @@ class Tensor:
             self.grad += (out.data > 0) * out.grad
         out._backward = _backward
         return out
+
+    def sum(self, axis=None, keepdims=False):
+        out = Tensor(self.data.sum(axis=axis, keepdims=keepdims), (self,), "sum")
+
+        def _backward():
+            g = out.grad
+            if axis is not None and not keepdims:
+                g = np.expand_dims(g, axis)              
+            self.grad += np.broadcast_to(g, self.shape)  
+        out._backward = _backward
+        return out
+
+    def mean(self, axis=None, keepdims=False):
+        n = self.data.size if axis is None else self.shape[axis]
+        return self.sum(axis=axis, keepdims=keepdims) * (1.0 / n)

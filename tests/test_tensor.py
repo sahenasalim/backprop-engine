@@ -75,3 +75,24 @@ def test_relu():
 
     assert np.allclose(out.data, outt.detach().numpy())
     assert np.allclose(a.grad, at.grad.numpy())
+
+@pytest.mark.parametrize("axis, keepdims", [
+    (None, False),   # everything → one number
+    (0, False),      # down the columns
+    (1, False),      # across the rows
+    (1, True),       # across the rows, keep shape (3, 1)
+])
+def test_sum_mean(axis, keepdims):
+    a_np = np.random.randn(3, 4)
+
+    a = Tensor(a_np)
+    out = (a.sum(axis=axis, keepdims=keepdims) * 2 + a.mean(axis=axis, keepdims=keepdims)).sum()
+    out.backward()
+
+    at = torch.tensor(a_np, requires_grad=True)
+    dim = axis if axis is not None else (0, 1)
+    outt = (at.sum(dim=dim, keepdim=keepdims) * 2 + at.mean(dim=dim, keepdim=keepdims)).sum()
+    outt.backward()
+
+    assert np.allclose(out.data, outt.item())
+    assert np.allclose(a.grad, at.grad.numpy())
