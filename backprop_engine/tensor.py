@@ -61,3 +61,13 @@ class Tensor:
         build_topo(self)
         for v in reversed(topo):
             v._backward()
+
+    def __matmul__(self, other):
+        other = other if isinstance(other, Tensor) else Tensor(other)
+        out = Tensor(self.data @ other.data, (self, other), "@")
+
+        def _backward():
+            self.grad += _unbroadcast(out.grad @ other.data.T, self.shape)
+            other.grad += _unbroadcast(self.data.T @ out.grad, other.shape)
+        out._backward = _backward
+        return out

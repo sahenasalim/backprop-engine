@@ -44,3 +44,20 @@ def test_broadcast_add_mul(shape_a, shape_b):
     assert b.grad.shape == b.shape
     assert np.allclose(a.grad, at.grad.numpy())
     assert np.allclose(b.grad, bt.grad.numpy())
+
+def test_matmul():
+    a_np = np.random.randn(5, 3)
+    b_np = np.random.randn(3, 4)
+
+    a, b = Tensor(a_np), Tensor(b_np)
+    out = a @ b
+    out.backward()
+
+    at = torch.tensor(a_np, requires_grad=True)
+    bt = torch.tensor(b_np, requires_grad=True)
+    outt = at @ bt
+    outt.backward(torch.ones_like(outt))
+
+    assert np.allclose(out.data, outt.detach().numpy())
+    assert np.allclose(a.grad, at.grad.numpy())
+    assert np.allclose(b.grad, bt.grad.numpy())
