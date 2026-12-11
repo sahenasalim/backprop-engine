@@ -71,3 +71,11 @@ class Tensor:
             other.grad += _unbroadcast(self.data.T @ out.grad, other.shape)
         out._backward = _backward
         return out
+    
+    def relu(self):
+        out = Tensor(np.maximum(self.data, 0), (self,), "relu")
+
+        def _backward():
+            self.grad += (out.data > 0) * out.grad
+        out._backward = _backward
+        return out

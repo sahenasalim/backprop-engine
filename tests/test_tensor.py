@@ -61,3 +61,17 @@ def test_matmul():
     assert np.allclose(out.data, outt.detach().numpy())
     assert np.allclose(a.grad, at.grad.numpy())
     assert np.allclose(b.grad, bt.grad.numpy())
+
+def test_relu():
+    a_np = np.random.randn(4, 5)
+
+    a = Tensor(a_np)
+    out = a.relu()
+    out.backward()
+
+    at = torch.tensor(a_np, requires_grad=True)
+    outt = at.relu()
+    outt.backward(torch.ones_like(outt))
+
+    assert np.allclose(out.data, outt.detach().numpy())
+    assert np.allclose(a.grad, at.grad.numpy())
