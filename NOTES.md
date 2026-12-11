@@ -111,3 +111,74 @@ this would have crashed real runs, not just edge cases.
 
 Lesson: a formula can be mathematically correct and still be numerically unsafe.
 Prefer library functions built for numerical stability, and test extreme inputs.
+
+## 9. Making it fast: from single numbers to arrays
+
+The scalar engine tracks every single number as its own object. That's great for
+understanding backprop, but far too slow for real data. One layer on MNIST would
+create millions of these objects.
+
+So I built a second engine, `Tensor`. It uses the same ideas (a graph of operations,
+a small backward function for each one, and the same backward ordering), but each
+node holds a whole NumPy array instead of one number. Now `x @ W` is one step in the
+graph, and NumPy does the heavy arithmetic in fast C code.
+
+One rule holds everything together: **a tensor's gradient always has the same shape
+as the tensor itself.** Most of the tricky work in this engine is about keeping that
+rule true when shapes change.
+
+## 10. Broadcasting: where the shapes stop matching
+
+NumPy lets you add a small array to a bigger one by quietly reusing it. For example,
+adding one bias row to every row of a batch:
+
+```
+X           + b (reused in each row)   = out
+[[1, 2, 3],   [[10, 20, 30],             [[11, 22, 33],
+ [4, 5, 6]]    [10, 20, 30]]              [14, 25, 36]]
+```
+
+The forward pass just works. The backward pass doesn't: the gradient coming back has
+the shape of `out` (2 rows), but `b` is only 1 row.
+
+The fix comes from asking a simple question: if I nudge `b[0]`, what changes? Both
+rows of the output change, because `b[0]` was used in both. So its gradient is the
+**sum** of the gradients from every place it was used. It's the same reason a value
+used twice in the scalar engine adds up its gradients with `+=`.
+
+In code, a small helper sums the gradient back down to the original shape:
+
+```python
+def _unbroadcast(grad, shape):
+    while grad.ndim > len(shape):          # extra dimensions added in front
+        grad = grad.sum(axis=0)
+    for axis, size in enumerate(shape):    # dimensions of size 1 that were stretched
+        if size == 1:
+            grad = grad.sum(axis=axis, keepdims=True)
+    return grad
+```
+
+| Original shape | Used as | Sum over | Gradient shape |
+|---|---|---|---|
+| `()` (one number) | `(N, 3)` | everything | `()` |
+| `(3,)` (a row) | `(N, 3)` | the rows | `(3,)` |
+| `(N, 1)` (a column) | `(N, 3)` | the columns | `(N, 1)` |
+
+A nice symmetry fell out of this: **broadcasting and summing are opposites.**
+Broadcasting copies forward and sums backward. `sum` adds forward and copies backward.
+
+I test every one of these shape cases against PyTorch.
+
+## 11. Matrix multiply: let the shapes tell you the answer
+
+For `out = A @ B`, I didn't need to memorize the gradient formulas. The shapes leave
+only one option:
+
+- `A` is `(N, k)`, so its gradient must be `(N, k)`. The only way to get that from the
+  pieces available is `out.grad @ B.T`.
+- `B` is `(k, m)`, so its gradient must be `(k, m)`. The only way is `A.T @ out.grad`.
+
+It's really the same rule as multiplying two numbers (each side's gradient is "the
+other side times the gradient from above"), with transposes to make the shapes fit.
+Checking shapes like this has become my go-to way of working out or double-checking
+any backward pass.
