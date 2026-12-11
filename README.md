@@ -1,7 +1,25 @@
 # backprop-engine
-A from-scratch automatic differentiation engine and neural net library in pure Python, built while studying Andrej Karpathy's micrograd.
+
+A from-scratch automatic differentiation engine and neural network library in pure Python.
+
+![Training on two moons](examples/moons_training.gif)
+
+## Features
+- Scalar autograd engine: +, *, -, /, **, tanh, exp, relu
+- Reverse-mode backpropagation with topological sort
+- Neural network library: Neuron, Layer, MLP
+- Every gradient verified against PyTorch (pytest)
+- MLP trained on two moons to 100% accuracy
+
+## Quick start
+    pip install -r requirements.txt
+    python -m pytest
+    python -m examples.moons
+
+## Roadmap
+- [ ] Vectorized Tensor engine (NumPy)
+- [ ] Optimizers: SGD with momentum, Adam
+- [ ] MNIST
 
 ## Acknowledgements
-Built while studying [micrograd](https://github.com/karpathy/micrograd) by
-[Andrej Karpathy](https://github.com/karpathy) and his lecture
-[The spelled-out intro to neural networks and backpropagation](https://www.youtube.com/watch?v=VMj-3S1tku0).
+Built while studying [micrograd](https://github.com/karpathy/micrograd) by Andrej Karpathy.
