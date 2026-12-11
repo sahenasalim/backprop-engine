@@ -1,5 +1,15 @@
 import numpy as np
 
+def _unbroadcast(grad, shape):
+    """Sum grad down to the given shape, undoing NumPy broadcasting."""
+    # 1. sum away extra leading dimensions
+    while grad.ndim > len(shape):
+        grad = grad.sum(axis=0)
+    # 2. sum over dimensions that were size 1 in the original
+    for axis, size in enumerate(shape):
+        if size == 1:
+            grad = grad.sum(axis=axis, keepdims=True)
+    return grad
 
 class Tensor:
     def __init__(self, data, _children=(), _op=""):
@@ -21,8 +31,8 @@ class Tensor:
         out = Tensor(self.data + other.data, (self, other), "+")
 
         def _backward():
-            self.grad += 1.0 * out.grad
-            other.grad += 1.0 * out.grad
+            self.grad += _unbroadcast(1.0 * out.grad, self.shape)
+            other.grad += _unbroadcast(1.0 * out.grad, other.shape)
         out._backward = _backward
         return out
 
@@ -31,13 +41,12 @@ class Tensor:
         out = Tensor(self.data * other.data, (self, other), "*")
 
         def _backward():
-            self.grad += other.data * out.grad
-            other.grad += self.data * out.grad
+            self.grad += _unbroadcast(other.data * out.grad, self.shape)
+            other.grad += _unbroadcast(self.data * out.grad, other.shape)
         out._backward = _backward
         return out
 
     def backward(self):
-        # same as Value.backward(), except the seed:
         self.grad = np.ones_like(self.data)
         topo = []
         visited = set()
