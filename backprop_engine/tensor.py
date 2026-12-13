@@ -140,3 +140,16 @@ class Tensor:
             self.grad += out.grad / self.data
         out._backward = _backward
         return out
+    
+def cross_entropy(logits, targets):
+    """Average softmax cross-entropy loss.
+
+    logits:  Tensor of shape (N, C), raw scores for N examples and C classes
+    targets: integer array of shape (N,), the correct class for each example
+    """
+    shifted = logits - logits.data.max(axis=1, keepdims=True)
+
+    log_probs = shifted - shifted.exp().sum(axis=1, keepdims=True).log()
+
+    one_hot = np.eye(logits.shape[1])[targets]
+    return -(log_probs * one_hot).sum(axis=1).mean()

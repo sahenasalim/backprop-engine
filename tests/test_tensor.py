@@ -1,7 +1,8 @@
 import numpy as np
 import torch
-from backprop_engine.tensor import Tensor
 import pytest
+import torch.nn.functional as F
+from backprop_engine.tensor import Tensor, cross_entropy
 
 def test_add_mul_same_shape():
     a_np = np.random.randn(3, 4)
@@ -132,3 +133,26 @@ def test_exp_log():
 
     assert np.allclose(out.data, outt.item())
     assert np.allclose(a.grad, at.grad.numpy())
+
+def test_cross_entropy():
+    logits_np = np.random.randn(8, 10) * 3      # 8 examples, 10 classes
+    targets = np.random.randint(0, 10, size=8)
+
+    logits = Tensor(logits_np)
+    loss = cross_entropy(logits, targets)
+    loss.backward()
+
+    lt = torch.tensor(logits_np, requires_grad=True)
+    losst = F.cross_entropy(lt, torch.tensor(targets, dtype=torch.long))
+    losst.backward()
+
+    assert np.allclose(loss.data, losst.item())
+    assert np.allclose(logits.grad, lt.grad.numpy())
+
+
+def test_cross_entropy_large_logits():
+    logits = Tensor(np.array([[1000.0, 0.0, 0.0]]))
+    loss = cross_entropy(logits, np.array([0]))
+    loss.backward()
+    assert np.isfinite(loss.data)               # no overflow
+    assert np.all(np.isfinite(logits.grad))
