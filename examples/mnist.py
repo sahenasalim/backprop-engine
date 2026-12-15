@@ -38,18 +38,20 @@ model = Sequential(
 
 
 def accuracy(X, y):
-    logits = model(X).data                    # just the numbers, no training
+    logits = model(X).data                   
     return (logits.argmax(axis=1) == y).mean()
 
 
 # ---------- training ----------
 batch_size = 128
 lr = 0.1
-epochs = 5
+epochs = 15
+
+history = []                                  # test accuracy after each epoch
 
 for epoch in range(epochs):
     start = time.time()
-    order = np.random.permutation(len(X_train))       # shuffle every epoch
+    order = np.random.permutation(len(X_train))       
 
     for i in range(0, len(X_train), batch_size):
         idx = order[i:i + batch_size]
@@ -66,6 +68,13 @@ for epoch in range(epochs):
         for p in model.parameters():
             p.data -= lr * p.grad
 
-    print(f"epoch {epoch + 1}  loss {loss.data:.4f}  "
-          f"test accuracy {accuracy(X_test, y_test):.2%}  "
+    # evaluate
+    train_acc = accuracy(X_train[:10000], y_train[:10000])   
+    test_acc = accuracy(X_test, y_test)
+    history.append(test_acc)
+
+    print(f"epoch {epoch + 1:2d}  loss {loss.data:.4f}  "
+          f"train {train_acc:.2%}  test {test_acc:.2%}  "
           f"({time.time() - start:.1f}s)")
+
+print(f"\nbest test accuracy: {max(history):.2%}")
