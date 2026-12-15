@@ -54,7 +54,9 @@ At the scalar engine's speed, one pass over MNIST would take around 41 hours. Th
 
 The scalar engine trains an MLP (2 → 16 → 16 → 1) to 100% accuracy on a non-linearly separable dataset.
 
-![Learned decision boundary on the two moons dataset](examples/moons_boundary.png)
+<p align="center">
+  <img src="examples/moons_boundary.png" width="480" alt="Learned decision boundary on the two moons dataset">
+</p>
 
 ## Quick start
 
