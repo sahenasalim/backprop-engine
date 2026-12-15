@@ -4,7 +4,9 @@
 
 A from-scratch automatic differentiation engine in Python, built in two stages: a **scalar engine** for understanding backpropagation one number at a time, and a **vectorized Tensor engine** on NumPy that trains a neural network on MNIST to **97.8% test accuracy**. Every gradient is checked against PyTorch.
 
-![An MLP learning to separate two moons, trained with the scalar engine](examples/moons_training.gif)
+<p align="center">
+  <img src="examples/moons_training.gif" width="480" alt="An MLP learning to separate two moons, trained with the scalar engine">
+</p>
 
 ## Highlights
 
