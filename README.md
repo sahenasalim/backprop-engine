@@ -22,7 +22,9 @@ A from-scratch automatic differentiation engine in Python, built in two stages: 
 
 The same network (784 → 128 → 10, ReLU), the same starting weights and the same data order. Only the optimizer changes.
 
-![Test accuracy per epoch for SGD, SGD with momentum and Adam](examples/optimizer_comparison.png)
+<p align="center">
+  <img src="examples/optimizer_comparison.png" width="480" alt="Test accuracy per epoch for SGD, SGD with momentum and Adam">
+</p>
 
 | Optimizer | Epoch 1 | Best (10 epochs) |
 |---|---|---|
@@ -36,7 +38,9 @@ Adam beat plain SGD's 15-epoch result (97.31%) within 4 epochs. With momentum se
 
 Time per image for one training step (forward and backward), same network, float64, on a laptop CPU:
 
-![Bar chart of time per image for the three engines](examples/benchmark.png)
+<p align="center">
+  <img src="examples/benchmark.png" width="480" alt="Bar chart of time per image for the three engines">
+</p>
 
 | Engine | ms per image | |
 |---|---|---|
