@@ -1,57 +1,70 @@
-# Notes on Building an Autograd Engine
+# Design Notes
 
-What I learned while building `backprop-engine`: the design choices, the bugs I hit, and why each piece of the engine exists.
-Built while studying [micrograd](https://github.com/karpathy/micrograd) by Andrej Karpathy.
+How the engine works, the decisions behind it, and the problems I ran into while building it.
+
+The scalar engine follows Andrej Karpathy's [micrograd](https://github.com/karpathy/micrograd). The Tensor engine, optimizers and experiments extend it.
+
+**Scalar engine**
+1. [Gradients as sensitivity](#1-gradients-as-sensitivity)
+2. [Building the graph](#2-building-the-graph)
+3. [The chain rule](#3-the-chain-rule)
+4. [Backward functions](#4-backward-functions)
+5. [Accumulating gradients](#5-accumulating-gradients)
+6. [Ordering the backward pass](#6-ordering-the-backward-pass)
+
+**Tensor engine**
+
+7. [From numbers to arrays](#7-from-numbers-to-arrays)
+8. [Broadcasting](#8-broadcasting)
+9. [Matrix multiply](#9-matrix-multiply)
+10. [Numerical stability](#10-numerical-stability)
+
+**Training**
+
+11. [Resetting gradients](#11-resetting-gradients)
+12. [Comparing optimizers](#12-comparing-optimizers)
+13. [Performance](#13-performance)
 
 ---
 
-## 1. Derivatives as sensitivity
+## 1. Gradients as sensitivity
 
-A derivative answers one question: *if I nudge this input, how much does the output move, and in which direction?*
+A gradient tells you how much the output moves when you nudge an input, and in which direction.
 
-For `c = a * b` with `a = 2`, `b = -3`, nudging `a` up by 0.001 moves `c` down by 0.003, so `dc/da = -3`. The sign gives the direction and the size gives the strength. In general, `dc/da = b`: each extra unit of `a` adds one more copy of `b` to `c`.
+For `c = a * b` with `a = 2` and `b = -3`, nudging `a` up by 0.001 moves `c` down by 0.003. So `dc/da = -3`, which is exactly `b`.
 
-This can be estimated numerically with a small step `h`:
+Any gradient can be estimated this way:
 
 ```python
 (f(x + h) - f(x)) / h
 ```
 
-`h` is a measurement tool, not a learning rate. If it's too large, the estimate picks up the curvature of the function. If it's too small (around 1e-12), floating-point rounding dominates. Values around 1e-3 to 1e-4 work well. Backprop computes derivatives exactly, so this numerical estimate is only used to check it.
+Too large an `h` picks up the curvature of the function, and too small (around 1e-12) is dominated by rounding error. Values around 1e-4 work well. Backprop computes gradients exactly, so this estimate is only used to check it.
 
-## 2. Building the graph with operator overloading
+## 2. Building the graph
 
-Python calls dunder methods for operator syntax: `a + b` calls `a.__add__(b)`. By defining `__add__` and `__mul__` on `Value`, ordinary math expressions build a computation graph as they're evaluated. Each result records:
+Python turns operators into method calls: `a + b` runs `a.__add__(b)`. Because `Value` defines these methods, ordinary expressions like `a * b + c` build a computation graph as they're evaluated.
 
-- `_previous`: the input nodes. It's a **set**, so a reused input like the one in `a + a` is stored only once.
-- `_op`: the operation that produced it.
+Each result stores its inputs and the operation that produced it. Plain numbers are wrapped as `Value`s first, so every input has somewhere to store a gradient.
 
-Leaf nodes such as `Value(2.0)` have no inputs, which is why `_children=()` and `_op=""` are defaults. The leading underscores mark them as internal: users only need `.data` and `.grad`.
+## 3. The chain rule
 
-Plain numbers are converted to `Value` before any computation (`Value(2.0) + 3`), because every input has to be a graph node with somewhere to store a gradient.
-
-## 3. Backprop by hand: local rules and the chain rule
-
-For `L = a * b + c`, working backward from the output:
+Working backward through `L = a * b + c`, with `e = a * b`:
 
 | Node | Gradient | Reason |
 |---|---|---|
-| `L` | 1 | `dL/dL = 1` |
-| `e = a*b`, `c` | 1 | `+` passes the gradient through unchanged |
+| `L` | 1 | the output with respect to itself |
+| `e`, `c` | 1 | addition passes the gradient through |
 | `a` | -3 | `b × e.grad` |
 | `b` | 2 | `a × e.grad` |
 
-**The chain rule:** `a` affects `L` only through `e`, so the rates multiply:
+`a` reaches `L` only through `e`, so the rates multiply: `dL/da = (de/da) × (dL/de)`.
 
-```
-dL/da = (de/da) × (dL/de)
-```
+Every node follows the same rule: local derivative times the gradient arriving from above. No node needs to see the rest of the graph, so the same logic works for five nodes or five million.
 
-A nudge to `a` changes `e` by `de/da`, and that change in `e` moves `L` by `dL/de`. The general pattern for every node is **local derivative × gradient arriving from above**. Each node needs only local information, and that's why backprop scales to millions of nodes.
+## 4. Backward functions
 
-## 4. Implementing `_backward` with closures
-
-Every operation creates its own `_backward` function and attaches it to the output node:
+Each operation creates a small function that knows how to send gradients back to its own inputs, and attaches it to its result:
 
 ```python
 def _backward():
@@ -60,20 +73,19 @@ def _backward():
 out._backward = _backward
 ```
 
-Points I had to work through:
+Because each operation brings its own rule, the engine never needs a central table of derivatives. Adding a new operation means writing its forward and backward together in one place.
 
-- **It's a closure.** A new `_backward` is created per operation, and each one remembers its own `self`, `other` and `out`. A method defined in the class body wouldn't know which nodes to update.
-- **Attaching is required.** A function defined inside a method is a local variable. Without `out._backward = _backward`, it's discarded when the method returns and every gradient stays 0. I confirmed this by removing the line.
-- **It returns nothing.** It writes gradients onto the input nodes in place, so the next node in the backward pass can read them.
-- **Leaves get `lambda: None`, not `None`.** Backprop calls `_backward()` on every node, so leaves need a callable that does nothing.
+My first version of this used `other.grad` instead of `other.data`. Nothing crashed. Every gradient was just silently 0. Autograd bugs are usually like that, which is why every operation is tested against PyTorch.
 
-## 5. Bugs that taught me something
+## 5. Accumulating gradients
 
-**Why `+=` and not `=`.** In `b = a + a`, `self` and `other` are the same object. With `=`, the second line overwrites the first contribution, giving `a.grad = 1` instead of 2. A node used in several places has to accumulate gradient from each of them. I wrote reused-node tests (`a + a`, `a * a`, `a * a + a`) that fail if `+=` is changed to `=`.
+In `b = a + a`, both inputs are the same object. With `=` instead of `+=`, the second update overwrites the first, and `a.grad` comes out as 1 instead of 2.
 
-## 6. Ordering the backward pass with topological sort
+A value used in several places receives a gradient from each of them, and those have to be added together. Tests on `a + a`, `a * a` and `a * a + a` fail if `+=` is replaced with `=`.
 
-A node's `_backward` can only run after every node above it has pushed its gradient down. Otherwise it passes along an incomplete gradient.
+## 6. Ordering the backward pass
+
+A node can only pass its gradient on after it has received everything from the nodes above it. A depth-first topological sort gives that order:
 
 ```python
 def build_topo(v):
@@ -81,56 +93,24 @@ def build_topo(v):
         visited.add(v)
         for child in v._previous:
             build_topo(child)
-        topo.append(v)          # appended only after all its inputs
+        topo.append(v)          # added after all of its inputs
 ```
 
-This depth-first traversal lists inputs before outputs. Reversing the list gives the order backprop needs. `visited` makes sure a shared node is processed once.
+Reversing the list goes from the output back to the inputs. The output's gradient is set to 1 before the pass starts. Each step multiplies by the gradient from above, so without that starting value every gradient would be 0.
 
-The pass starts with `self.grad = 1.0`, because every `_backward` multiplies by `out.grad`. Without that seed, every gradient would be 0.
+---
 
-## 7. Testing
+## 7. From numbers to arrays
 
-Autograd bugs are usually silent: the code runs and the numbers are wrong. So each piece has a test:
+The scalar engine creates one Python object per number. One MNIST layer would need millions of them per image, which is far too slow.
 
-- each operation's local backward rule on its own
-- chains of operations
-- reused nodes (to catch `=` vs `+=`)
-- Values mixed with plain numbers
-- decimal results compared with `pytest.approx`, since `0.1 + 0.2 != 0.3` in floating point
+The `Tensor` engine keeps the same design (a graph, a backward function per operation, the same ordering), but each node holds a NumPy array. `x @ W` becomes a single node, and NumPy does the arithmetic in compiled code.
 
-## 8. Correct formula, unsafe numbers
+One rule holds the engine together: a tensor's gradient always has the same shape as the tensor. Most of the difficult work is keeping that true when shapes change.
 
-My first `tanh` used the textbook formula:
+## 8. Broadcasting
 
-    t = (math.exp(2 * x) - 1) / (math.exp(2 * x) + 1)
-
-It's mathematically correct, but `math.exp(800)` overflows, so `Value(400).tanh()`
-crashed with `OverflowError`, even though tanh(400) is simply 1.0. `math.tanh`
-handles large inputs safely. Large pre-activations do happen during training, so
-this would have crashed real runs, not just edge cases.
-
-Lesson: a formula can be mathematically correct and still be numerically unsafe.
-Prefer library functions built for numerical stability, and test extreme inputs.
-
-## 9. Making it fast: from single numbers to arrays
-
-The scalar engine tracks every single number as its own object. That's great for
-understanding backprop, but far too slow for real data. One layer on MNIST would
-create millions of these objects.
-
-So I built a second engine, `Tensor`. It uses the same ideas (a graph of operations,
-a small backward function for each one, and the same backward ordering), but each
-node holds a whole NumPy array instead of one number. Now `x @ W` is one step in the
-graph, and NumPy does the heavy arithmetic in fast C code.
-
-One rule holds everything together: **a tensor's gradient always has the same shape
-as the tensor itself.** Most of the tricky work in this engine is about keeping that
-rule true when shapes change.
-
-## 10. Broadcasting: where the shapes stop matching
-
-NumPy lets you add a small array to a bigger one by quietly reusing it. For example,
-adding one bias row to every row of a batch:
+NumPy lets a smaller array combine with a larger one by reusing it. Adding a bias row to every row of a batch:
 
 ```
 X           + b (reused in each row)   = out
@@ -138,47 +118,89 @@ X           + b (reused in each row)   = out
  [4, 5, 6]]    [10, 20, 30]]              [14, 25, 36]]
 ```
 
-The forward pass just works. The backward pass doesn't: the gradient coming back has
-the shape of `out` (2 rows), but `b` is only 1 row.
+The forward pass works on its own. The backward pass doesn't: the incoming gradient has the shape of `out` (two rows), while `b` is a single row.
 
-The fix comes from asking a simple question: if I nudge `b[0]`, what changes? Both
-rows of the output change, because `b[0]` was used in both. So its gradient is the
-**sum** of the gradients from every place it was used. It's the same reason a value
-used twice in the scalar engine adds up its gradients with `+=`.
-
-In code, a small helper sums the gradient back down to the original shape:
+Since `b[0]` was used in both rows, nudging it changes both outputs. Its gradient is the sum of the gradients from every position it was used in, the same accumulation idea as section 5. A helper sums the gradient back to the original shape:
 
 ```python
 def _unbroadcast(grad, shape):
-    while grad.ndim > len(shape):          # extra dimensions added in front
+    while grad.ndim > len(shape):          # dimensions added in front
         grad = grad.sum(axis=0)
-    for axis, size in enumerate(shape):    # dimensions of size 1 that were stretched
+    for axis, size in enumerate(shape):    # size-1 dimensions that were stretched
         if size == 1:
             grad = grad.sum(axis=axis, keepdims=True)
     return grad
 ```
 
-| Original shape | Used as | Sum over | Gradient shape |
+| Original shape | Used as | Summed over | Gradient shape |
 |---|---|---|---|
-| `()` (one number) | `(N, 3)` | everything | `()` |
-| `(3,)` (a row) | `(N, 3)` | the rows | `(3,)` |
-| `(N, 1)` (a column) | `(N, 3)` | the columns | `(N, 1)` |
+| `()` | `(N, 3)` | everything | `()` |
+| `(3,)` | `(N, 3)` | rows | `(3,)` |
+| `(N, 1)` | `(N, 3)` | columns | `(N, 1)` |
 
-A nice symmetry fell out of this: **broadcasting and summing are opposites.**
-Broadcasting copies forward and sums backward. `sum` adds forward and copies backward.
+Broadcasting and `sum` turn out to be opposites. Broadcasting copies forward and sums backward, while `sum` adds forward and copies backward. Every shape case is tested against PyTorch.
 
-I test every one of these shape cases against PyTorch.
+## 9. Matrix multiply
 
-## 11. Matrix multiply: let the shapes tell you the answer
+For `out = A @ B`, the gradient formulas follow from the shapes:
 
-For `out = A @ B`, I didn't need to memorize the gradient formulas. The shapes leave
-only one option:
+- `A` is `(N, k)`, so its gradient must be `(N, k)`. The only product that gives that shape is `out.grad @ B.T`.
+- `B` is `(k, m)`, so its gradient must be `(k, m)`. The only product that gives that is `A.T @ out.grad`.
 
-- `A` is `(N, k)`, so its gradient must be `(N, k)`. The only way to get that from the
-  pieces available is `out.grad @ B.T`.
-- `B` is `(k, m)`, so its gradient must be `(k, m)`. The only way is `A.T @ out.grad`.
+This is the same rule as multiplying two numbers (each side's gradient is the other side times the gradient from above), with transposes to line up the shapes. Checking shapes like this is a reliable way to derive or verify any backward pass.
 
-It's really the same rule as multiplying two numbers (each side's gradient is "the
-other side times the gradient from above"), with transposes to make the shapes fit.
-Checking shapes like this has become my go-to way of working out or double-checking
-any backward pass.
+## 10. Numerical stability
+
+Two formulas that are mathematically correct still failed in practice.
+
+**tanh.** The textbook version uses `exp(2x)`, which overflows for large inputs, so `tanh(400)` crashed even though the answer is 1. `math.tanh` handles large inputs safely.
+
+**Softmax cross-entropy.** Softmax takes `exp` of every score, so one large score produces infinity and the loss becomes `nan`. The stable version:
+
+```python
+shifted = logits - logits.data.max(axis=1, keepdims=True)
+log_probs = shifted - shifted.exp().sum(axis=1, keepdims=True).log()
+```
+
+Subtracting each row's maximum leaves the probabilities unchanged but keeps every `exp` input at or below 0. Computing log-probabilities directly avoids taking the log of a very small number. The maximum is treated as a constant, since the shift doesn't affect the result.
+
+The loss is built from existing operations, so it needs no hand-written backward function. A test with a score of 1000 checks that the loss and gradients stay finite.
+
+---
+
+## 11. Resetting gradients
+
+Gradients add up within a backward pass (section 5), and they keep adding up across training steps unless cleared. Without a reset, each step's gradients pile onto the last ones and the updates drift. Every training step calls `zero_grad()` before `backward()`, as in PyTorch.
+
+## 12. Comparing optimizers
+
+Plain SGD steps directly against the gradient. On noisy mini-batches it zigzags, and every weight uses the same step size.
+
+- **Momentum** keeps a running average of recent gradients, so consistent directions build up and noise cancels out.
+- **Adam** also tracks each weight's average squared gradient and scales its step by it, which gives each weight its own effective learning rate. Its averages start at zero, so early steps are bias-corrected.
+
+All three were trained on MNIST with the same network, starting weights and data order:
+
+| Optimizer | Epoch 1 | Best in 10 epochs |
+|---|---|---|
+| SGD, lr 0.1 | 92.39% | 96.85% |
+| SGD + momentum 0.9, lr 0.01 | 92.07% | 96.91% |
+| Adam, lr 0.001 | 94.58% | 97.78% |
+
+Adam passed SGD's 15-epoch result (97.31%) within 4 epochs. Momentum made little difference because its learning rate was set to match plain SGD's effective step size, which leaves only the smoothing effect, and MNIST is easy enough that smoothing doesn't matter much.
+
+Both optimizers are tested against `torch.optim` using identical weights and gradients over several steps.
+
+## 13. Performance
+
+Time per image for one training step (784 → 128 → 10, float64, laptop CPU):
+
+| Engine | ms per image |
+|---|---|
+| Scalar `Value` | 2,463 |
+| `Tensor` | 0.079 (~31,000× faster) |
+| PyTorch | 0.011 (~7× faster than `Tensor`) |
+
+The jump from scalar to Tensor comes from working on whole arrays: the maths is the same, with far fewer Python objects. At scalar speed, one pass over MNIST would take about 41 hours.
+
+The remaining gap to PyTorch isn't the matrix maths, since both use optimized libraries for that. It's the overhead around each operation: my engine runs Python code to create each result, its backward function and its graph links, and allocates new arrays for every intermediate value. PyTorch does this bookkeeping in C++ and reuses memory.
